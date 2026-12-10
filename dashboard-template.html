@@ -601,12 +601,12 @@
                         <th data-key="qualified" data-dir="desc" data-type="num" title="Distinct qualified leads from Booked, using the current Close qualification flag">Qualified</th>
                         <th data-key="deals" data-dir="desc" data-type="num" title="Won opportunities by date_won in the Sales Pipeline, using the shared reporting rules. Multiple won opportunities on one lead count separately.">Closed Won</th>
                         <th data-key="revenue" data-dir="desc" data-type="num" class="g-activity-end" title="Total dollar value of Closed/Won opportunities in this period. Includes all opps per lead (not deduplicated by value).">Revenue</th>
-                        <th data-key="close_rate" data-dir="desc" data-type="num" title="Won opportunities by date won divided by Booked; independent date cohorts">Close %</th>
+                        <th data-key="close_rate" data-dir="desc" data-type="num" title="Won opportunities by date won divided by shown plus no-show first calls">Close %</th>
                         <th data-key="show_rate" data-dir="desc" data-type="num" title="Shows divided by Booked">Show %</th>
                         <th data-key="qualification_rate" data-dir="desc" data-type="num" title="Qualified leads from booked calls divided by Booked">Qual %</th>
                         <th data-key="qa_score" data-dir="desc" data-type="num" title="Mean Avoma VP Closing Call Scorecard score for meetings held in the selected Pacific reporting period. Scores are out of 5; the number of scored calls is shown below.">QA Score</th>
                         <th data-key="avg_rev_per_deal" data-dir="desc" data-type="num" class="g-perf-end" title="Average revenue per closed deal. Total revenue ÷ number of deals. Shows '—' if no deals closed.">Avg/Deal</th>
-                        <th data-key="pre_call_adherence" data-dir="desc" data-type="num" title="Scheduled-call pre-call adherence for the native qualifying scheduled-call cohort through the reporting date. Equal-weight average of eligible Pre-Call Loom, Pre-call text, and Day-of confirmation percentages, using the same rules as the Rep Dashboard. Click a rep's score for step details.">Pre-Call Adh.</th>
+                        <th data-key="pre_call_adherence" data-dir="desc" data-type="num" title="Scheduled-call pre-call adherence for the native qualifying scheduled-call cohort through the reporting date. Equal-weight average of eligible Pre-Call Loom, Pre-call outreach, and Day-of confirmation percentages, using the same rules as the Rep Dashboard. Click a rep's score for step details.">Pre-Call Adh.</th>
                         <th data-key="post_call_adherence" data-dir="desc" data-type="num" title="Scheduled-call post-call adherence for the native qualifying scheduled-call cohort through the reporting date. Average of the 12-hour recap email/SMS rate and the 12-hour task, meeting or scheduled-text rate. Pending calls are excluded. Click a rep's score for step details.">Post-Call Adh.</th>
                         <th data-key="task_adherence" data-dir="desc" data-type="num" title="% of incomplete tasks that are NOT overdue. Looks at all open tasks assigned to the rep — any task past its due date counts against them. Tasks on Closed/Won leads are excluded. 100% = fully caught up.">Task Adh.</th>
                         <th data-key="opportunity_status_total" data-dir="desc" data-type="num" title="Active Sales Pipeline opportunities grouped by status. Open a saved Close view for each status.">Opp Status</th>
@@ -846,6 +846,12 @@
         if (!DATA) return;
         document.getElementById('weekLabel').textContent = DATA.week_label || '—';
         document.getElementById('metricDrawerPeriod').textContent = DATA.week_label || 'Reporting period';
+        const qaHeader = document.querySelector('th[data-key="qa_score"]');
+        const qualifiedQa = DATA.qa_score_meta?.qualification_basis === 'avoma_meeting_outcome';
+        qaHeader.textContent = qualifiedQa ? 'Qualified QA' : 'QA Score';
+        qaHeader.title = qualifiedQa
+            ? 'Mean VP Closing Call Scorecard score for Avoma-qualified calls in this period. Scores are out of 5.'
+            : 'Mean VP Closing Call Scorecard score in this period. Scores are out of 5.';
         document.getElementById('updatedAt').textContent = DATA.updated_at || '—';
 
         const monthly = DATA.metric_definitions?.period_kind === 'month';
@@ -859,9 +865,9 @@
             }).format(snapshotTime) + ' PT'
             : '';
         const dayOfWeek = DATA.day_of_week || 1;
-        const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-        let dayHtml = '<span class="day-label">DAY ' + dayOfWeek + '/7</span>';
-        for (let i = 0; i < 7; i++) {
+        const days = DATA.period?.weekdays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        let dayHtml = '<span class="day-label">DAY ' + dayOfWeek + '/' + days.length + '</span>';
+        for (let i = 0; i < days.length; i++) {
             const cls = i < dayOfWeek - 1 ? 'active' : (i === dayOfWeek - 1 ? 'today' : '');
             dayHtml += `<div class="day-dot ${cls}" title="${days[i]}"></div>`;
         }
@@ -1022,7 +1028,17 @@
         return `<span class="crm-field"><span class="crm-field-label">${label}:</span> <span class="crm-field-val ${cls}">${filled}/${total}</span></span>`;
     }
 
+    function usesQualifiedClose() {
+        return DATA?.metric_definitions?.close_rate === 'won_opportunities_by_date_won_over_qualified_shown_calls';
+    }
+
     function renderTable() {
+        const closeHeading = document.querySelector('#tableHead [data-key="close_rate"]');
+        const qualifiedClose = usesQualifiedClose();
+        closeHeading.textContent = qualifiedClose ? 'Qualified Close %' : 'Close %';
+        closeHeading.title = qualifiedClose
+            ? 'Won opportunities by date won divided by qualified shown calls'
+            : 'Won opportunities by date won divided by shown plus no-show first calls';
         const allReps = [...DATA.reps];
         const { key, dir } = currentSort;
         const t = T();
@@ -1065,7 +1081,10 @@
             const d = reps.reduce((s, r) => s + (r.deals || 0), 0);
             const rev = reps.reduce((s, r) => s + (r.revenue || 0), 0);
             const oc = reps.reduce((s, r) => s + (r.occurred_calls ?? r.booked ?? 0), 0);
-            const cr = oc > 0 ? Math.round(d / oc * 1000) / 10 : null;
+            const closeDenominator = qualifiedClose
+                ? reps.reduce((sum, rep) => sum + (rep.qualified_shown ?? 0), 0)
+                : oc;
+            const cr = closeDenominator > 0 ? Math.round(d / closeDenominator * 1000) / 10 : null;
             const sr = oc > 0 ? Math.round(sh / oc * 1000) / 10 : null;
             const qr = oc > 0 ? Math.round(q / oc * 1000) / 10 : null;
             const avg = d > 0 ? Math.round(rev / d) : null;
@@ -1094,7 +1113,7 @@
                 : `<td>${progPct(value, target)}</td>`;
 
             let html = `<tr>
-                <td>${r.name}${mgrTag}${leadTag}</td>
+                <td>${escapeHtml(r.name)}${mgrTag}${leadTag}</td>
                 <td class="g-activity-start">${metricButton(globalIdx, 'booked', mgr ? r.booked : prog(r.booked, rt.booked), r.name)}</td>
                 <td>${metricButton(globalIdx, 'shown', mgr ? r.shown : prog(r.shown, rt.shown), r.name)}</td>
                 <td>${metricButton(globalIdx, 'qualified', mgr ? r.qualified : prog(r.qualified, rt.qualified), r.name)}</td>
@@ -1121,7 +1140,7 @@
                     ],
                     pre: [
                         ['loom_usage', 'Pre-Call Loom'],
-                        ['precall_text', 'Pre-call text'],
+                        ['precall_text', 'Pre-call outreach'],
                         ['day_of_confirmation_text', 'Day-of confirmation'],
                     ],
                 };
@@ -1280,7 +1299,9 @@
     window.downloadCSV = function() {
         if (!DATA || !DATA.reps) return;
         const scorecardReps = DATA.reps.filter(r => r.lane === 1 || r.lane === 2 || r.is_manager);
-        const headers = ['Rep Name', 'Lane', 'Booked', 'Shown', 'Qualified', 'Closed Won', 'Revenue', 'Close %', 'Show %', 'Qual %', 'QA Score (/5)', 'QA Scored Calls', 'Avg/Deal', 'Pre-Call Adherence', 'Post-Call Adherence', 'Task Adh. (Current Snapshot)'];
+        const headers = ['Rep Name', 'Lane', 'Booked', 'Shown', 'Qualified', 'Closed Won', 'Revenue', usesQualifiedClose() ? 'Qualified Close %' : 'Close %', 'Show %', 'Qual %', ...(DATA.qa_score_meta?.qualification_basis === 'avoma_meeting_outcome'
+            ? ['Qualified QA Score (/5)', 'Qualified QA Scored Calls']
+            : ['QA Score (/5)', 'QA Scored Calls']), 'Avg/Deal', 'Pre-Call Adherence', 'Post-Call Adherence', 'Task Adh. (Current Snapshot)'];
         const rows = DATA.reps
             .filter(r => r.lane === 1 || r.lane === 2 || r.is_manager)
             .sort((a, b) => (b.booked || 0) - (a.booked || 0))

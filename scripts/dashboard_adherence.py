@@ -19,7 +19,7 @@ def dashboard_post_call_pct(adherence):
 
 
 def dashboard_pre_call_pct(adherence):
-    """Average Pre-Call Loom, Pre-call text, and Day-of confirmation."""
+    """Average Pre-Call Loom, Pre-call outreach, and Day-of confirmation."""
     if not adherence:
         return None
     steps = adherence.get("steps") or {}

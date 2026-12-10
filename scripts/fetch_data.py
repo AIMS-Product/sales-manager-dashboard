@@ -831,7 +831,7 @@ def fetch_closed_won_week(monday_str, today_str):
 
 # ── Step 3: Fetch task adherence per rep ─────────────────────────────────────
 
-def fetch_task_adherence(user_map, today_str):
+def fetch_task_adherence(user_map, today_str, *, reporting_closers=None):
     """For each non-manager rep, fetch incomplete tasks and calculate adherence.
 
     Adherence = % of incomplete tasks that are NOT overdue.
@@ -850,8 +850,10 @@ def fetch_task_adherence(user_map, today_str):
     name_to_id = {v: k for k, v in user_map.items()}
 
     # Only check reps in REP_QUOTAS — skip non-sales org users
-    active_reps = {name: uid for name, uid in name_to_id.items()
-                   if name in REP_QUOTAS and name not in EXCLUDE_USERS and name not in MANAGER_USERS}
+    active_reps = reporting_closers if reporting_closers is not None else {
+        name: uid for name, uid in name_to_id.items()
+        if name in REP_QUOTAS and name not in EXCLUDE_USERS and name not in MANAGER_USERS
+    }
 
     # Cache lead lookups — many tasks may share the same lead
     lead_won_cache = {}  # lead_id -> bool (True if has Closed/Won opp)
@@ -931,7 +933,7 @@ def fetch_task_adherence(user_map, today_str):
 
 # ── Step 4: Fetch open leads per rep ─────────────────────────────────────────
 
-def fetch_open_leads_per_rep(user_map):
+def fetch_open_leads_per_rep(user_map, *, reporting_closers=None):
     """Count qualified open leads per rep.
     Only counts leads where Qualified (Opp) = Yes AND not Lost/Canceled/Outside US/Closed Won.
     Also excludes leads with a Closed/Won opp in the Sales Pipeline (stale lead status).
@@ -943,8 +945,10 @@ def fetch_open_leads_per_rep(user_map):
     won_opp_skipped = 0
 
     # Only check reps in REP_QUOTAS — skip non-sales org users
-    active_reps = {name for name in name_to_id
-                   if name in REP_QUOTAS and name not in EXCLUDE_USERS and name not in MANAGER_USERS}
+    active_reps = reporting_closers.keys() if reporting_closers is not None else {
+        name for name in name_to_id
+        if name in REP_QUOTAS and name not in EXCLUDE_USERS and name not in MANAGER_USERS
+    }
 
     for rep_name in active_reps:
 
