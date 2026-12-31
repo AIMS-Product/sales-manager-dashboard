@@ -312,7 +312,7 @@
         })[char]);
     }
 
-    const metricLabels = { booked: 'Booked', shown: 'Shown', qualified: 'Qualified', deals: 'Closed Won' };
+    const metricLabels = { get booked() { return (currentSnapshot?.metric_definitions?.booked === 'native_completed_plus_no_show' ? 'Calls Occurred' : 'Booked'); }, shown: 'Shown', qualified: 'Qualified', deals: 'Closed Won' };
     let currentSnapshot = null;
     let lastMetricTrigger = null;
 
@@ -340,7 +340,7 @@
             : metric === 'no_shows' ? (record.meeting_outcome || 'No Show')
             : metric === 'upcoming' ? (record.meeting_outcome || 'Upcoming')
             : metric === 'no_outcome' ? (record.meeting_outcome || 'No outcome')
-            : metric === 'booked' ? 'Booked'
+            : metric === 'booked' ? metricLabels.booked
             : 'Qualified';
         const meta = [status, record.date || record.booked_date || 'Date unavailable'];
         if (record.funnel) meta.push(record.funnel);
@@ -415,8 +415,8 @@
         const hasQaScores = Number(data.dashboard_schema_version || 0) >= 3;
         const columnCount = modernSchema ? (hasQaScores ? 12 : 11) : 12;
         document.getElementById('snapshotHead').innerHTML = modernSchema
-            ? `<th>Rep Name</th><th>Booked</th><th>Shown</th><th>Qualified</th><th>Closed Won</th><th>Revenue</th><th>Close %</th>${hasQaScores ? '<th title="Month-to-date Avoma VP Closing Call Scorecard average; count of scored calls shown below.">QA Score MTD</th>' : ''}<th>Avg/Deal</th><th>Pre-Call Adh.</th><th>Post-Call Adh.</th><th>Task Adh.</th>`
-            : '<th>Rep Name</th><th>Booked</th><th>Shown</th><th>Qualified</th><th>Closed Won</th><th>Revenue</th><th>Close %</th><th>Avg/Deal</th><th>CRM Compl.</th><th>Task Adh.</th><th>Qual. Pipeline</th><th>Est. Revenue</th>';
+            ? `<th>Rep Name</th><th>${(data?.metric_definitions?.booked === 'native_completed_plus_no_show' ? 'Calls Occurred' : 'Booked')}</th><th>Shown</th><th>Qualified</th><th>Closed Won</th><th>Revenue</th><th>Close %</th>${hasQaScores ? '<th title="Month-to-date Avoma VP Closing Call Scorecard average; count of scored calls shown below.">QA Score MTD</th>' : ''}<th>Avg/Deal</th><th>Pre-Call Adh.</th><th>Post-Call Adh.</th><th>Task Adh.</th>`
+            : `<th>Rep Name</th><th>${(data?.metric_definitions?.booked === 'native_completed_plus_no_show' ? 'Calls Occurred' : 'Booked')}</th><th>Shown</th><th>Qualified</th><th>Closed Won</th><th>Revenue</th><th>Close %</th><th>Avg/Deal</th><th>CRM Compl.</th><th>Task Adh.</th><th>Qual. Pipeline</th><th>Est. Revenue</th>`;
         const lane1 = allReps.filter(r => r.lane === 1 && !r.is_manager).sort((a, b) => (b.booked || 0) - (a.booked || 0));
         const lane2 = allReps.filter(r => r.lane === 2 && !r.is_manager).sort((a, b) => (b.booked || 0) - (a.booked || 0));
         // Fallback: if no lane data (older archives), show all reps in one group
@@ -573,7 +573,8 @@
             // Lane 1
             html += `<tr class="lane-header-row"><td colspan="${columnCount}"><span class="lane-label">Lane 1</span></td></tr>`;
             for (const r of lane1) html += repRow(r);
-            if (lane1.length > 0) html += laneSubtotal('Lane 1 Totals', lane1, 1);
+            if (data.metric_definitions?.close_rate === 'won_opportunities_by_date_won_over_unique_booked_leads' && !lane2.length) html += `<tr><td colspan="${columnCount}">Team Totals includes the manager-closer and historical closers, who have no row on this archive page.</td></tr>`;
+            else if (lane1.length > 0) html += laneSubtotal('Lane 1 Totals', lane1, 1);
 
             if (lane2.length > 0) {
                 // Divider and Lane 2 only appear when the snapshot has Lane 2 reps.
@@ -641,7 +642,7 @@
             }
             srcHtml += '</div>';
 
-            let fhtml = srcHtml + '<table><thead><tr><th>Funnel</th><th>Booked</th></tr></thead><tbody>';
+            let fhtml = srcHtml + '<table><thead><tr><th>Funnel</th><th>' + (data?.metric_definitions?.booked === 'native_completed_plus_no_show' ? 'Calls Occurred' : 'Booked') + '</th></tr></thead><tbody>';
             for (const f of funnels) {
                 fhtml += `<tr><td>${f.funnel}</td><td>${f.count}</td></tr>`;
             }
@@ -730,8 +731,8 @@
             return { score: count ? total / count : null, count };
         };
         const headers = modernSchema
-            ? ['Rep Name', 'Lane', 'Booked', 'Shown', 'Qualified', 'Closed Won', 'Revenue', 'Close %', ...(hasQaScores ? ['QA Score MTD (/5)', 'QA Scored Calls MTD'] : []), 'Avg/Deal', 'Pre-Call Adh.', 'Post-Call Adh.', 'Task Adh.']
-            : ['Rep Name', 'Lane', 'Booked', 'Shown', 'Qualified', 'Closed Won', 'Revenue', 'Close %', 'Avg/Deal', 'CRM Compl.', 'Task Adh.', 'Qual. Pipeline', 'Est. Revenue'];
+            ? ['Rep Name', 'Lane', (data?.metric_definitions?.booked === 'native_completed_plus_no_show' ? 'Calls Occurred' : 'Booked'), 'Shown', 'Qualified', 'Closed Won', 'Revenue', 'Close %', ...(hasQaScores ? ['QA Score MTD (/5)', 'QA Scored Calls MTD'] : []), 'Avg/Deal', 'Pre-Call Adh.', 'Post-Call Adh.', 'Task Adh.']
+            : ['Rep Name', 'Lane', (data?.metric_definitions?.booked === 'native_completed_plus_no_show' ? 'Calls Occurred' : 'Booked'), 'Shown', 'Qualified', 'Closed Won', 'Revenue', 'Close %', 'Avg/Deal', 'CRM Compl.', 'Task Adh.', 'Qual. Pipeline', 'Est. Revenue'];
         const rows = data.reps
             .filter(r => !r.is_manager)
             .sort((a, b) => (b.booked || 0) - (a.booked || 0))
